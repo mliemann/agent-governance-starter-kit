@@ -26,6 +26,8 @@ from __future__ import annotations
 
 import argparse
 import io
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -35,20 +37,45 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from govkit import privacy_scan  # noqa: E402
+from govkit.pre_push import REVIEWER_ENV  # noqa: E402
 
-DEFAULT_TARGET = "https://github.com/mliemann/agent-governance-starter-kit.git"
+RELEASE_REPO = "mliemann/agent-governance-starter-kit"
+DEFAULT_TARGET = f"https://github.com/{RELEASE_REPO}.git"
 
 
 class Refused(Exception):
     pass
 
 
-def git(root: Path, *args: str) -> str:
-    result = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8")
+def git(root: Path, *args: str, env: dict[str, str] | None = None) -> str:
+    result = subprocess.run(
+        ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8", env=env
+    )
     if result.returncode != 0:
-        last = (result.stderr.strip().splitlines() or ["no output"])[-1]
-        raise Refused(f"git {' '.join(args[:2])} failed: {last}")
+        lines = result.stderr.strip().splitlines() or ["no output"]
+        blocked = [line for line in lines if line.startswith("pre-push: BLOCKED")]
+        raise Refused(f"git {' '.join(args[:2])} failed: {(blocked or lines)[-1]}")
     return result.stdout.strip()
+
+
+def is_release_copy(target: str) -> bool:
+    """True only when the target URL or path ends in the release copy's owner/name."""
+    normalised = target.replace("\\", "/").rstrip("/")
+    normalised = re.sub(r"\.git$", "", normalised)
+    return normalised.lower().endswith("/" + RELEASE_REPO) or normalised.lower().endswith(":" + RELEASE_REPO)
+
+
+def push_env(target: str) -> dict[str, str] | None:
+    """Mark the push as a reviewer landing for the release copy only (owner-approved).
+
+    The kit's pre-push gate blocks pushes to any ``main`` unless the reviewer-landing flag
+    is set. Publishing has already checked the fast-forward and the full-history privacy
+    scan, so for the release copy alone it sets the flag for this one push. The hook still
+    runs its own privacy scan and still blocks force-pushes; any other target gets no flag.
+    """
+    if not is_release_copy(target):
+        return None
+    return dict(os.environ, **{REVIEWER_ENV: "1"})
 
 
 def check_clean_and_current(root: Path, branch: str) -> str:
@@ -121,7 +148,7 @@ def publish(
     suffix = f" + tag {tag}" if tag else ""
     if not push:
         return f"dry run, would push to {target}: {plan}{suffix}"
-    git(root, "push", target, *refspecs)  # never --force
+    git(root, "push", target, *refspecs, env=push_env(target))  # never --force
     return f"pushed to {target}: {plan}{suffix}"
 
 

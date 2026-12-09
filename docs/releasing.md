@@ -41,6 +41,12 @@ another URL as the first argument to use SSH or a different copy.
    push is a fast-forward. If the copy has diverged, the script stops and says so.
 4. A tag passed with `--tag` must point at `main`.
 
+The push itself goes through the kit's pre-push gate, which blocks pushes to any `main`.
+For the release copy only (the target must end in `mliemann/agent-governance-starter-kit`), the
+script marks that one push as a reviewer landing (`GOVKIT_REVIEWER_LANDING=1`), as the owner
+approved. The gate still runs its own privacy scan and still blocks force-pushes, and any other
+target gets no flag.
+
 It never force-pushes. Exit codes: `0` ok (pushed, up to date or dry run), `1` refused or a git
 step failed (the reason is printed), `2` usage error.
 

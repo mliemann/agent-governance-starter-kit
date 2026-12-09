@@ -64,3 +64,10 @@ The kit's own decisions, in the kit's own format. CI validates this file.
 - Why: Day-to-day work, self-hosted runners and review stay private, while readers see a history that has passed the privacy scan on every commit. Fast-forward only means the public history can never be rewritten.
 - Owner: repo-owner
 - Reversible: yes
+
+## D-010: The publish script is a reviewer landing for the release copy only
+- Date: 2026-12-09
+- Decision: tools/publish_release.py sets the reviewer-landing flag for its own push, and only when the target is mliemann/agent-governance-starter-kit; the pre-push gate's privacy scan and force-push block still apply.
+- Why: The kit's push gate blocked publishing to the release copy's main. Publishing already checks the fast-forward and the full-history privacy scan, which is what a reviewer landing checks. The owner approved this narrow exception in his own words.
+- Owner: repo-owner
+- Reversible: yes

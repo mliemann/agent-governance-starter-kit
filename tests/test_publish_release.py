@@ -128,3 +128,77 @@ def test_tag_must_point_at_main(setup):
 def test_default_target_is_the_release_copy():
     assert publish_release.DEFAULT_TARGET.endswith("/agent-governance-starter-kit.git")
     assert Path(publish_release.__file__).parent.name == "tools"
+
+
+# ------------------------------------------- the kit's own push gate (owner-approved)
+
+
+@pytest.mark.parametrize(
+    "target,expected",
+    [
+        ("https://github.com/" + "mliemann/agent-governance-starter-kit.git", True),
+        ("git" + "@" + "github.com:" + "mliemann/agent-governance-starter-kit.git", True),
+        ("C:/tmp/" + "mliemann/agent-governance-starter-kit.git", True),
+        ("/srv/git/" + "mliemann/agent-governance-starter-kit", True),
+        ("https://github.com/" + "mliemann/agent-governance-starter-kit-fork.git", False),
+        ("https://github.com/" + "someone/agent-governance-starter-kit.git", False),
+        ("https://github.com/" + "public-builds-lab/agent-governance-starter-kit.git", False),
+    ],
+)
+def test_only_the_release_copy_is_recognised(target, expected):
+    assert publish_release.is_release_copy(target) is expected
+    env = publish_release.push_env(target)
+    assert (env is not None) is expected
+    if env is not None:
+        assert env["GOVKIT_REVIEWER_LANDING"] == "1"
+
+
+def gated(tmp_path, terms_file, monkeypatch, target_dir):
+    """A working clone with the kit's hooks installed, and a bare target at target_dir."""
+    import shutil
+
+    monkeypatch.setenv("GOVKIT_TERMS_FILE", str(terms_file))
+    forge = tmp_path / "forge.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(forge))
+    target_dir.parent.mkdir(parents=True, exist_ok=True)
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(target_dir))
+    work = tmp_path / "work"
+    git(tmp_path, "clone", "-q", str(forge), str(work))
+    shutil.copytree(REPO_ROOT / "govkit", work / "govkit", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(REPO_ROOT / "hooks", work / "hooks")
+    commit_file(work, "README.md", "# example\n", "first")
+    git(work, "add", "-A")
+    git(work, "commit", "-q", "-m", "add kit")
+    git(work, "config", "core.hooksPath", "hooks")
+    # Seeding the working forge is itself a main push, so it uses the landing flag like land.py.
+    subprocess.run(
+        ["git", "push", "-q", "origin", "main"],
+        cwd=work,
+        check=True,
+        env=dict(os.environ, GOVKIT_REVIEWER_LANDING="1"),
+    )
+    return work
+
+
+@pytest.mark.skipif(sys.platform == "win32" and not os.environ.get("CI"), reason="sh hooks need Git's sh")
+def test_gate_lets_the_release_copy_through(tmp_path, terms_file, monkeypatch):
+    owner, name = publish_release.RELEASE_REPO.split("/")
+    target = tmp_path / owner / f"{name}.git"
+    work = gated(tmp_path, terms_file, monkeypatch, target)
+    monkeypatch.delenv("GOVKIT_REVIEWER_LANDING", raising=False)
+    code, out = call(publish_release.run, [str(target), "--root", str(work), "--push"])
+    assert code == 0, out
+    assert "pushed to" in out
+
+
+@pytest.mark.skipif(sys.platform == "win32" and not os.environ.get("CI"), reason="sh hooks need Git's sh")
+def test_gate_still_blocks_other_targets(tmp_path, terms_file, monkeypatch):
+    target = tmp_path / "elsewhere" / "copy.git"
+    work = gated(tmp_path, terms_file, monkeypatch, target)
+    monkeypatch.delenv("GOVKIT_REVIEWER_LANDING", raising=False)
+    code, out = call(publish_release.run, [str(target), "--root", str(work), "--push"])
+    # The hook's own message goes to the terminal; the script reports the failed push.
+    assert code == 1
+    assert "publish refused: git push" in out and "failed" in out
+    tip = subprocess.run(["git", "rev-parse", "--verify", "-q", "main"], cwd=target, capture_output=True)
+    assert tip.returncode != 0, "nothing reached the other target"

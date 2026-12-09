@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+# Local-only governance state: never commit these.
+.govkit/
+approvals.json
+privacy-terms.txt
+*.terms.txt
+.env

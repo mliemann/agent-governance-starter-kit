@@ -2,14 +2,13 @@ name: ci
 
 # Runner choice
 # -------------
-# While the repository is private, jobs run on the owner's self-hosted runners
-# (one Windows, one Linux, one macOS machine). Each runner takes the machine's
-# lane lock and runs a strain check before a job starts.
-#
-# When the repository goes public, switch to GitHub-hosted runners: set the
-# repository variable CI_RUNNERS to "hosted" (Settings > Secrets and variables
-# > Actions > Variables). Self-hosted runners must not serve a public repo,
-# because a pull request from a fork could run code on them.
+# The runner is picked by which repository is running, not by a setting:
+# - the private working repo in the public-builds-lab org uses the owner's
+#   self-hosted runners (Windows, Linux in WSL, macOS on the mini). Each takes
+#   the machine's lane lock and runs a strain check before a job starts;
+# - every other copy (the public release copy, any fork) uses GitHub-hosted
+#   runners. Self-hosted runners must never serve a public repo, because a pull
+#   request from a fork could run code on them.
 
 on:
   push:
@@ -45,7 +44,7 @@ jobs:
           - os: macos
             hosted: macos-latest
             self: '["self-hosted", "macOS", "ARM64", "mini-macos"]'
-    runs-on: ${{ vars.CI_RUNNERS == 'hosted' && matrix.hosted || fromJSON(matrix.self) }}
+    runs-on: ${{ github.repository_owner == 'public-builds-lab' && fromJSON(matrix.self) || matrix.hosted }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

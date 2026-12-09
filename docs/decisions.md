@@ -50,3 +50,10 @@ The kit's own decisions, in the kit's own format. CI validates this file.
 - Why: File contents were already scanned, but commit metadata was not, and a single commit with a personal address would publish it. Exact matching blocks near-miss addresses, and trusting the name only behind an allowed email lets GitHub web merges carry the owner's display name.
 - Owner: repo-owner
 - Reversible: yes
+
+## D-008: Pick CI runners by repository, not by a variable
+- Date: 2026-12-09
+- Decision: CI uses self-hosted runners only when the repository owner is the private working org; every other copy (the public release copy, forks) uses GitHub-hosted runners. This replaces the CI_RUNNERS variable from D-006.
+- Why: A variable can be forgotten or set wrongly on the public copy, which would send public code to the owner's machines. Choosing by repository makes the safe choice automatic.
+- Owner: repo-owner
+- Reversible: yes

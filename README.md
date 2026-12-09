@@ -185,9 +185,10 @@ page is well-formed HTML, escapes untrusted text, is reproducible, and never
 contains a planted value.
 
 CI (`.github/workflows/ci.yml`) runs all of the above on Windows, Linux and
-macOS with Python 3.9 and 3.12. While the repository is private it runs on
-self-hosted runners that respect the machines' lane locks; setting the
-repository variable `CI_RUNNERS=hosted` moves it to GitHub-hosted runners.
+macOS with Python 3.9 and 3.12. The workflow picks runners by repository. In
+the private working repo, jobs run on self-hosted runners that respect the
+machines' lane locks. Every other copy, including the public one and any fork,
+runs on GitHub-hosted runners, so self-hosted machines never serve public code.
 
 ## Layout
 

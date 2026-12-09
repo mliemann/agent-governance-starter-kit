@@ -15,6 +15,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -27,6 +28,8 @@ concurrency:
 jobs:
   checks:
     name: ${{ matrix.os }} / py${{ matrix.python }}
+    # Pull requests from forks never reach a self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     strategy:
       fail-fast: false
       matrix:
@@ -43,22 +46,44 @@ jobs:
             hosted: macos-latest
             self: '["self-hosted", "macOS", "ARM64", "mini-macos"]'
     runs-on: ${{ vars.CI_RUNNERS == 'hosted' && matrix.hosted || fromJSON(matrix.self) }}
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           # Test exactly the PR's head commit, not GitHub's temporary merge commit.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
-      # uv installs Python into the runner user's own folders, so it works on
-      # self-hosted machines (where actions/setup-python needs /Users/runner
-      # on macOS) and on GitHub-hosted runners alike.
-      - uses: astral-sh/setup-uv@v6
+      # GitHub-hosted runners: the standard setup-python action.
+      - uses: actions/setup-python@v5
+        if: runner.environment == 'github-hosted'
         with:
           python-version: ${{ matrix.python }}
-          activate-environment: true
+      - name: Install test tools (hosted)
+        if: runner.environment == 'github-hosted'
+        run: python -m pip install --quiet pytest ruff
+      # Self-hosted runners: uv installs Python into the runner user's own
+      # folders (setup-python would need /Users/runner on the Mac).
+      - uses: astral-sh/setup-uv@v6
+        if: runner.environment == 'self-hosted'
+        with:
           enable-cache: false
-      - name: Install test tools
+      - name: Python via uv (self-hosted, macOS/Linux)
+        if: runner.environment == 'self-hosted' && runner.os != 'Windows'
+        run: |
+          uv python install "${{ matrix.python }}"
+          uv venv --python "${{ matrix.python }}"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
+      - name: Python via uv (self-hosted, Windows)
+        if: runner.environment == 'self-hosted' && runner.os == 'Windows'
+        shell: powershell
+        run: |
+          uv python install "${{ matrix.python }}"
+          uv venv --python "${{ matrix.python }}"
+          Add-Content -Path $env:GITHUB_PATH -Value "$PWD\.venv\Scripts" -Encoding ascii
+          Add-Content -Path $env:GITHUB_ENV -Value "VIRTUAL_ENV=$PWD\.venv" -Encoding ascii
+      - name: Install test tools (self-hosted)
+        if: runner.environment == 'self-hosted'
         run: uv pip install pytest ruff
       - name: Python version
         run: python --version

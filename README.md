@@ -86,6 +86,26 @@ Public values that the scan should accept (for example your own site's URL)
 go in `.privacy-allow`, one literal per line. Documentation addresses
 (`example.com`, `192.0.2.x`) and GitHub no-reply emails are allowed by default.
 
+### Commit identities
+
+`--history` also checks who made each commit. Every author and committer email
+must match an allowlist exactly, so a commit made with a personal address, or
+with a no-reply address that differs by one digit, fails the scan.
+
+- The repo's `.privacy-identities` holds public entries only. It ships with a
+  placeholder, `12345+user@users.noreply.github.com`, and GitHub's web-flow
+  committer, `noreply@github.com`, used by merges and reverts made with
+  GitHub's buttons.
+- Your own no-reply address stays outside the repo. Put it in one of these:
+  `identities.txt` next to your terms file, the file named by
+  `$GOVKIT_IDENTITIES_FILE`, or `$GOVKIT_ALLOWED_EMAILS`, which is
+  comma-separated and suits a CI variable.
+- When a commit's email is on the allowlist, its name field is trusted. Your
+  display name on a GitHub web merge passes even though it's on your terms
+  list. With any other email, the name is also checked against your terms.
+- The scan prints only `<commit>:author-email [identity]`, never the address.
+  `--no-identities` skips the check.
+
 ## What it shows about the method
 
 This is the way I run AI agents on real work: let them move fast, and put the
@@ -132,7 +152,7 @@ $ git push origin agent-a/notes
 privacy scan FAILED: 2 finding(s) in tracked files (with personal terms).
   206f57e2c:notes.md:1  [api-key]
   206f57e2c:notes.md:2  [personal-term]
-privacy scan FAILED: 2 finding(s) in history (with personal terms).
+privacy scan FAILED: 2 finding(s) in history and commit identities (with personal terms).
 pre-push: push blocked. Fix the above and push again.
 error: failed to push some refs to '../forge.git'
 ```

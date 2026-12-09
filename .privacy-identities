@@ -1,0 +1,7 @@
+# Commit emails the history scan accepts, one per line, matched exactly.
+# Your own no-reply address goes OUTSIDE the repo: identities.txt next to your
+# terms file, $GOVKIT_IDENTITIES_FILE, or $GOVKIT_ALLOWED_EMAILS (e.g. a CI variable).
+# Placeholder showing the shape of a GitHub no-reply address:
+12345+user@users.noreply.github.com
+# GitHub's web-flow committer (merges and reverts made with GitHub's buttons):
+noreply@github.com

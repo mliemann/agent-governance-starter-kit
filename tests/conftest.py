@@ -21,8 +21,11 @@ def isolated_git(tmp_path_factory, monkeypatch):
     )
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitconfig))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    # Test repos commit as agent@example.com; the history scan must accept it.
+    monkeypatch.setenv("GOVKIT_ALLOWED_EMAILS", "agent@example.com")
     for name in (
         "GOVKIT_TERMS_FILE",
+        "GOVKIT_IDENTITIES_FILE",
         "GOVKIT_REVIEWER_LANDING",
         "GOVKIT_PROTECTED_BRANCHES",
         "GOVKIT_LOCK_DIR",

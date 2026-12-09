@@ -6,7 +6,7 @@
 set +e
 export GIT_CONFIG_GLOBAL="$PWD/gitconfig" GIT_CONFIG_NOSYSTEM=1
 printf '[user]\n\tname = Demo Agent\n\temail = agent@example.com\n[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n' > gitconfig
-export GOVKIT_TERMS_FILE="$PWD/terms.txt" GOVKIT_LOCK_DIR="$PWD/locks"
+export GOVKIT_TERMS_FILE="$PWD/terms.txt" GOVKIT_LOCK_DIR="$PWD/locks" GOVKIT_ALLOWED_EMAILS="agent@example.com"
 printf 'zanzibar-widget\n' > terms.txt
 git init -q --bare forge.git
 git clone -q forge.git work 2>/dev/null

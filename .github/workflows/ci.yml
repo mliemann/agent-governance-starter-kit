@@ -91,7 +91,10 @@ jobs:
         run: python -m ruff check .
       - name: Tests
         run: python -m pytest -p no:cacheprovider
-      - name: Privacy scan (tracked files and history, patterns only)
+      - name: Privacy scan (tracked files, history and commit identities; patterns only)
+        env:
+          # The owner's no-reply address, kept as a repository or org variable, not in the repo.
+          GOVKIT_ALLOWED_EMAILS: ${{ vars.GOVKIT_ALLOWED_EMAILS }}
         run: |
           python -m govkit.privacy_scan
           python -m govkit.privacy_scan --history

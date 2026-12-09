@@ -4,7 +4,7 @@ name: ci
 # -------------
 # The runner is picked by which repository is running, not by a setting:
 # - the private working repo in the public-builds-lab org uses the owner's
-#   self-hosted runners (Windows, Linux in WSL, macOS on the mini). Each takes
+#   self-hosted runners (ci-windows, ci-linux, ci-macos). Each takes
 #   the machine's lane lock and runs a strain check before a job starts;
 # - every other copy (the public release copy, any fork) uses GitHub-hosted
 #   runners. Self-hosted runners must never serve a public repo, because a pull
@@ -37,13 +37,13 @@ jobs:
         include:
           - os: windows
             hosted: windows-latest
-            self: '["self-hosted", "4070-windows"]'
+            self: '["self-hosted", "ci-windows"]'
           - os: linux
             hosted: ubuntu-latest
-            self: '["self-hosted", "4070-linux"]'
+            self: '["self-hosted", "ci-linux"]'
           - os: macos
             hosted: macos-latest
-            self: '["self-hosted", "macOS", "ARM64", "mini-macos"]'
+            self: '["self-hosted", "macOS", "ARM64", "ci-macos"]'
     runs-on: ${{ github.repository_owner == 'public-builds-lab' && fromJSON(matrix.self) || matrix.hosted }}
     timeout-minutes: 60
     steps:

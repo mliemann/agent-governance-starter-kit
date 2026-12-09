@@ -366,7 +366,9 @@ def run(argv: list[str] | None = None, out=None) -> int:
             return 2
     target = Path(args.out)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(page, encoding="utf-8", newline="\n")
+    # open(newline=) rather than write_text(newline=), which needs Python 3.10+.
+    with target.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(page)
     print(f"dashboard written: {target.as_posix()}", file=out)
     return 0
 

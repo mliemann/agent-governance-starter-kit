@@ -240,8 +240,15 @@ def render(
     now: float,
     mode: str,
     scenario: str = "",
+    intro: tuple[str, str] | None = None,
 ) -> str:
+    """Render the page. ``intro`` is (kicker, lead) for the demo's two-line header."""
     lanes_html, held = lanes_section(locks, now)
+    kicker, lead = intro or (
+        "Agent governance starter kit",
+        "What the agents on this machine are holding, what the privacy scan blocked, "
+        "what is waiting for a human to approve, and what was decided.",
+    )
     scan_html = scan_section(findings, scan_scope)
     landing_html, waiting = landing_section(prs, approvals)
     decisions_html, decision_count = decisions_section(decisions_text)
@@ -271,10 +278,9 @@ def render(
         '<meta name="description" content="Lane locks, privacy scan, landing queue and '
         'decision log for AI coding agents.">'
         f"<style>{CSS}</style></head><body>"
-        '<header><p class="kicker">Agent governance starter kit</p>'
-        "<h1>Governance dashboard</h1>"
-        '<p class="lede">What the agents on this machine are holding, what the privacy scan '
-        "blocked, what is waiting for a human to approve, and what was decided.</p>"
+        f'<header aria-labelledby="intro-title"><p class="kicker">{esc(kicker)}</p>'
+        '<h1 id="intro-title">Governance dashboard</h1>'
+        f'<p class="lede">{esc(lead)}</p>'
         f'<p class="note">{esc(mode)} &middot; generated {esc(stamp)}</p>'
         + (f'<p class="scenario">{esc(scenario)}</p>' if scenario else "")
         + '<hr class="rule"></header><main>'
@@ -303,6 +309,7 @@ def render_demo() -> str:
         data["now"],
         "Demo on synthetic data (fixed seed), read-only",
         data["scenario"],
+        intro=(demo_data.INTRO_KICKER, demo_data.INTRO_LEAD),
     )
 
 

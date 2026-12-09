@@ -165,3 +165,21 @@ def test_cli_live_mode_outside_git_reports_cleanly(tmp_path, monkeypatch):
     monkeypatch.setenv(lane_lock.LOCK_DIR_ENV, str(tmp_path / "locks"))
     code, msg = call(dashboard.run, ["--out", str(tmp_path / "o.html"), "--repo", str(tmp_path)])
     assert code == 2 and "could not read live state" in msg
+
+
+def test_demo_intro_header_is_verbatim_and_states_synthetic_data():
+    page = dashboard.render_demo()
+    lead = (
+        "How AI coding agents work under rules: lane locks, a privacy scan that blocks a push, "
+        "and a landing queue that needs a recorded human approval. Every red item is a control working."
+    )
+    assert lead in page
+    assert "Governed AI agents, synthetic data" in page
+    assert "is synthetic (seed " in page
+    head = page.split("</header>")[0]
+    assert head.index('class="kicker"') < head.index("<h1") < head.index('class="lede"')
+
+
+def test_live_render_does_not_claim_synthetic_data():
+    page = dashboard.render([], [], "tracked files", [], [], "", 0.0, "Live mode")
+    assert "synthetic" not in page.split("</header>")[0]

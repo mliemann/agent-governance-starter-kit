@@ -21,6 +21,14 @@ SEED = 20261209
 DEMO_NOW = dt.datetime(2026, 1, 15, 12, 0, tzinfo=dt.timezone.utc).timestamp()
 TTL = 2 * 60 * 60
 
+# The demo's two-line intro header (owner's wording), styled like the other portfolio demos.
+INTRO_KICKER = "Governed AI agents, synthetic data"
+INTRO_LEAD = (
+    "How AI coding agents work under rules: lane locks, a privacy scan that blocks a push, "
+    "and a landing queue that needs a recorded human approval. Every red item is a control working. "
+    f"Every agent, repository and value here is synthetic (seed {SEED}, fixed clock)."
+)
+
 SCENARIO = (
     "Demo scenario: a two-person team runs four AI coding agents on example-service and "
     "example-docs. It is midday on 15 January 2026. agent-a is benchmarking its retry fix on "

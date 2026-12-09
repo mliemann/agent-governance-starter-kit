@@ -1,9 +1,12 @@
 """Synthetic demo data for the dashboard. Fixed seed, no real data anywhere.
 
-Every value here is generated: agent names are ``agent-a``..., lanes are
-``lane-*``, repos live under ``example-org``. Planted "secrets" are fake
-shapes built at run time so this file passes the privacy scan, and the
-dashboard only ever shows the scan's *classes*, never the values.
+The demo tells one small, consistent story (see ``SCENARIO``): a two-person
+team runs four AI coding agents on two repositories, and it is midday on
+15 January 2026. Every name is generic (``agent-a``, ``lane-gpu``,
+``example-org``); the one "colleague" in a leaked note is fictional.
+Planted "secrets" are fake shapes built at run time so this file passes the
+privacy scan, and the dashboard only ever shows the scan's *classes*, never
+the values.
 """
 
 from __future__ import annotations
@@ -16,10 +19,19 @@ from govkit.lane_lock import Lock
 SEED = 20261209
 # A fixed clock keeps the rendered demo byte-for-byte reproducible.
 DEMO_NOW = dt.datetime(2026, 1, 15, 12, 0, tzinfo=dt.timezone.utc).timestamp()
+TTL = 2 * 60 * 60
 
-AGENTS = ["agent-a", "agent-b", "agent-c", "agent-d"]
-LANES = ["lane-gpu", "lane-ci", "lane-build", "lane-eval"]
-PURPOSES = ["eval run", "full test suite", "release build", "model benchmark", "docs build"]
+SCENARIO = (
+    "Demo scenario: a two-person team runs four AI coding agents on example-service and "
+    "example-docs. It is midday on 15 January 2026. agent-a is benchmarking its retry fix on "
+    "the GPU lane and agent-b is running the test suite. agent-d's overnight benchmark crashed "
+    "and left a stale lock. The privacy scan blocked agent-b's handover note, which held a "
+    "deploy token and a colleague's contact details. agent-c's cache PR is approved but main "
+    "has moved, so it must rebase. agent-d proposed skipping review for typo fixes, and the "
+    "decision log flags that entry as incomplete, so its docs PR still waits for a human."
+)
+
+PR_UNDER_SCAN = "example-org/example-service PR #43 (agent-b/handover-notes), changed files"
 
 
 def _fake_values(rng: random.Random) -> dict[str, str]:
@@ -34,38 +46,38 @@ def _fake_values(rng: random.Random) -> dict[str, str]:
 
 
 def demo_locks(rng: random.Random) -> list[tuple[str, Lock | None]]:
-    rows: list[tuple[str, Lock | None]] = []
-    for index, lane in enumerate(LANES):
-        if index == 2:
-            rows.append((lane, None))
-            continue
-        age = rng.randint(5, 50) * 60 if index != 3 else 3 * 60 * 60  # last one is stale
-        rows.append(
-            (
-                lane,
-                Lock(
-                    lane=lane,
-                    owner=AGENTS[index],
-                    purpose=PURPOSES[index],
-                    acquired_at=DEMO_NOW - age,
-                    ttl_seconds=2 * 60 * 60,
-                ),
-            )
-        )
-    return rows
+    """Two live locks, one free lane, one stale lock from a crashed run."""
+    return [
+        (
+            "lane-gpu",
+            Lock(
+                "lane-gpu",
+                "agent-a",
+                "benchmark retry fix (PR #41)",
+                DEMO_NOW - rng.randint(15, 30) * 60,
+                TTL,
+            ),
+        ),
+        (
+            "lane-ci",
+            Lock("lane-ci", "agent-b", "full test suite (PR #43)", DEMO_NOW - rng.randint(5, 14) * 60, TTL),
+        ),
+        ("lane-build", None),
+        # Taken at 03:00 for an overnight run that crashed; nine hours old, TTL two hours.
+        ("lane-eval", Lock("lane-eval", "agent-d", "overnight model benchmark", DEMO_NOW - 9 * 60 * 60, TTL)),
+    ]
 
 
 def demo_files(rng: random.Random) -> dict[str, str]:
-    """Synthetic repository files; two of them carry planted fake values."""
+    """The files PR #43 changes; two of them carry planted fake values."""
     fake = _fake_values(rng)
     return {
-        "README.md": "# example-service\n\nRuns on host-a. Contact: team@example.com\n",
+        "README.md": "# example-service\n\nRuns on host-a. Questions: team@example.com\n",
         "config/deploy.env": f"REGION=eu-west\nDEPLOY_TOKEN={fake['api-key']}\n",
         "notes/handover.md": (
-            f"Ping {fake['email']} before the release.\n"
-            f"Box at {fake['ip-address']}, logs in {fake['home-path']}\n"
+            f"Before the release, ping {fake['email']}.\n"
+            f"Staging box is {fake['ip-address']}; logs are in {fake['home-path']}\n"
         ),
-        "src/app.py": "print('hello from example-service')\n",
     }
 
 
@@ -81,7 +93,7 @@ def demo_approvals() -> list[dict]:
             "repo": "example-org/example-service",
             "pr": 44,
             "approved_by": "repo-owner",
-            "approved_at": "2026-01-15T11:30:00Z",
+            "approved_at": "2026-01-15T10:05:00Z",
         },
     ]
 
@@ -99,7 +111,7 @@ def demo_prs() -> list[dict]:
         {
             "repo": "example-org/example-service",
             "pr": 43,
-            "head": "agent-b/notes",
+            "head": "agent-b/handover-notes",
             "fast_forward": True,
             "scan_clean": False,
         },
@@ -122,30 +134,30 @@ def demo_prs() -> list[dict]:
 
 DEMO_DECISIONS = """# Decision log
 
-## D-001: Lane lock for the GPU box
+## D-001: Heavy runs take a lane first
 - Date: 2026-01-08
-- Decision: Every eval or benchmark run on the GPU box takes lane-gpu first.
-- Why: Two overlapping runs gave noisy timings and one failed out of memory.
+- Decision: Benchmarks and model evals take lane-gpu or lane-eval before they start; test suites take lane-ci.
+- Why: Two overlapping runs on the GPU box gave noisy timings and one ran out of memory.
 - Owner: repo-owner
 - Reversible: yes
 
 ## D-002: Synthetic data only
 - Date: 2026-01-10
-- Decision: Fixtures come from a seeded generator; no exported data is committed.
+- Decision: Test fixtures come from a seeded generator; no exported data is committed.
 - Why: A generator plus a seed reproduces the data and can never leak a real record.
 - Owner: repo-owner
 - Reversible: yes
 
-## D-003: Retire the old staging dataset
+## D-003: Retire the hand-made staging dataset
 - Date: 2026-01-12
-- Decision: Delete the hand-made staging dataset.
-- Why: The generator replaced it; keeping both caused drift.
+- Decision: Delete the hand-made staging dataset now that the generator covers it (see D-002).
+- Why: Keeping both caused drift between tests and staging.
 - Owner: repo-owner
-- Reversible: no - regenerated from seed only
+- Reversible: no - can only be regenerated from the seed
 
-## D-004: Skip review for tiny fixes
+## D-004: Skip review for typo fixes
 - Date: 2026-01-14
-- Decision: Typo fixes land without review.
+- Decision: Typo-only docs changes land without human review.
 - Owner: agent-d
 - Reversible: maybe
 """
@@ -155,6 +167,8 @@ def build(seed: int = SEED) -> dict:
     rng = random.Random(seed)
     return {
         "now": DEMO_NOW,
+        "scenario": SCENARIO,
+        "scan_scope": PR_UNDER_SCAN,
         "locks": demo_locks(rng),
         "files": demo_files(rng),
         "approvals": demo_approvals(),

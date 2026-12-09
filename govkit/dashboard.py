@@ -75,6 +75,8 @@ code{font-size:.9em}
 font-size:.75rem;font-weight:600;padding:.15rem .55rem;border:1px solid currentColor;white-space:nowrap}
 .ok{color:var(--accent-2)}.warn{color:var(--accent)}.bad{color:var(--alert)}.muted{color:var(--text-secondary)}
 .nowrap{white-space:nowrap}
+.scenario{max-width:46rem;margin:1rem 0 0;padding:.8rem 1rem;border-left:var(--w) solid var(--ornament);
+background:var(--surface);color:var(--text-secondary);font-size:.95rem}
 .note{color:var(--text-secondary);font-size:.92rem;margin:.75rem 0 0}
 footer{color:var(--text-secondary);font-size:.95rem;padding-bottom:2.5rem}
 @media print{.frame{background:none}}
@@ -237,6 +239,7 @@ def render(
     decisions_text: str,
     now: float,
     mode: str,
+    scenario: str = "",
 ) -> str:
     lanes_html, held = lanes_section(locks, now)
     scan_html = scan_section(findings, scan_scope)
@@ -273,7 +276,8 @@ def render(
         '<p class="lede">What the agents on this machine are holding, what the privacy scan '
         "blocked, what is waiting for a human to approve, and what was decided.</p>"
         f'<p class="note">{esc(mode)} &middot; generated {esc(stamp)}</p>'
-        '<hr class="rule"></header><main>'
+        + (f'<p class="scenario">{esc(scenario)}</p>' if scenario else "")
+        + '<hr class="rule"></header><main>'
         f'<ul class="tiles">{tiles_html}</ul>'
         + section(1, "Lane locks", "Lane discipline", lanes_html)
         + section(2, "Privacy scan", "Privacy by default", scan_html)
@@ -292,12 +296,13 @@ def render_demo() -> str:
     return render(
         data["locks"],
         findings,
-        "example-org/example-service, tracked files",
+        data["scan_scope"],
         data["prs"],
         data["approvals"],
         data["decisions"],
         data["now"],
-        "Demo mode: synthetic data, fixed seed",
+        "Demo on synthetic data (fixed seed), read-only",
+        data["scenario"],
     )
 
 

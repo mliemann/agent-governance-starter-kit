@@ -57,3 +57,10 @@ The kit's own decisions, in the kit's own format. CI validates this file.
 - Why: A variable can be forgotten or set wrongly on the public copy, which would send public code to the owner's machines. Choosing by repository makes the safe choice automatic.
 - Owner: repo-owner
 - Reversible: yes
+
+## D-009: Publish through a release copy, fast-forward only
+- Date: 2026-12-09
+- Decision: The working repo stays private; a public release copy receives only fast-forwards of its main, through tools/publish_release.py (dry run by default, full-history privacy scan first), and only the release copy deploys the Pages demo.
+- Why: Day-to-day work, self-hosted runners and review stay private, while readers see a history that has passed the privacy scan on every commit. Fast-forward only means the public history can never be rewritten.
+- Owner: repo-owner
+- Reversible: yes

@@ -8,6 +8,9 @@ tests it on all three.
 
 Built by [marlonliemann.com](https://marlonliemann.com).
 
+**Live demo:** <https://mliemann.github.io/agent-governance-starter-kit/>. It's
+a read-only dashboard on synthetic data.
+
 ![Governance dashboard, demo mode](docs/img/dashboard-light.png)
 
 ## Problem
@@ -92,10 +95,10 @@ go in `.privacy-allow`, one literal per line. Documentation addresses
 must match an allowlist exactly, so a commit made with a personal address, or
 with a no-reply address that differs by one digit, fails the scan.
 
-- The repo's `.privacy-identities` holds public entries only. It ships with a
-  placeholder, `12345+user@users.noreply.github.com`, and GitHub's web-flow
-  committer, `noreply@github.com`, used by merges and reverts made with
-  GitHub's buttons.
+- The repo's `.privacy-identities` holds public entries only: GitHub's
+  web-flow committer, `noreply@github.com`, used by merges and reverts made
+  with GitHub's buttons, plus a commented example of a no-reply address
+  (`12345+user@users.noreply.github.com`).
 - Your own no-reply address stays outside the repo. Put it in one of these:
   `identities.txt` next to your terms file, the file named by
   `$GOVKIT_IDENTITIES_FILE`, or `$GOVKIT_ALLOWED_EMAILS`, which is
@@ -131,10 +134,22 @@ judgment calls where a person can see them.
 
 ### Dashboard
 
-`python -m govkit.dashboard --demo` renders the page below from synthetic data
-(fixed seed, fixed clock), in light and dark themes that follow the reader's
-system setting. Once the repository is public, the `pages` workflow publishes
-the demo to GitHub Pages as the live demo.
+Live: <https://mliemann.github.io/agent-governance-starter-kit/>
+
+`python -m govkit.dashboard --demo` renders the page below from synthetic data,
+with a fixed seed and a fixed clock. Light and dark themes follow the reader's
+system setting. The data tells one small story, summarised at the top of the
+page. A two-person team runs four AI agents, and at midday on 15 January 2026:
+
+- two lanes are busy and one holds a stale lock from a crashed overnight run;
+- the privacy scan has blocked a handover note that held a deploy token and a
+  colleague's contact details;
+- one approved PR needs a rebase;
+- an agent's proposal to skip review is flagged as incomplete in the decision
+  log, so its PR still waits for a human.
+
+The `Pages demo` workflow publishes this page from the public release copy
+(see [docs/releasing.md](docs/releasing.md)).
 
 | Light | Dark |
 | --- | --- |
@@ -190,12 +205,22 @@ the private working repo, jobs run on self-hosted runners that respect the
 machines' lane locks. Every other copy, including the public one and any fork,
 runs on GitHub-hosted runners, so self-hosted machines never serve public code.
 
+## Releasing
+
+Work happens in a private working repo. The public copy only receives
+fast-forwards of its `main` through `tools/publish_release.py`. That script
+does a dry run by default. Before any push, it runs the full-history privacy
+scan, including commit identities, and it never force-pushes. See
+[docs/releasing.md](docs/releasing.md).
+
 ## Layout
 
 ```text
 govkit/            the tools (stdlib only), including dashboard.py and demo_data.py
 hooks/             sh hooks plus optional PowerShell equivalents
 templates/         CLAUDE.md rules, decision-log format, approval and strain examples
+tools/             publish_release.py: sync main to the public release copy
+docs/releasing.md  how a release reaches the public copy
 docs/decisions.md  this kit's own decision log
 docs/demo.md       recorded terminal demo
 docs/img/          dashboard screenshots

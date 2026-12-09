@@ -1,7 +1,10 @@
-name: pages
+name: Pages demo
 
-# Publishes the demo dashboard (synthetic data only) to GitHub Pages.
-# Runs only once the repository is public, on GitHub-hosted runners.
+# Publishes the demo dashboard (synthetic data, fixed seed, read-only) to GitHub Pages at
+# https://mliemann.github.io/agent-governance-starter-kit/
+# Runs only in the public release copy; the private working repo skips it.
+# Until Pages is turned on (Settings > Pages > Source: GitHub Actions), the demo is built
+# and checked, the deploy is skipped, and the run stays green.
 
 on:
   push:
@@ -15,25 +18,48 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  deploy:
-    if: ${{ !github.event.repository.private }}
+  build:
+    if: github.repository == 'mliemann/agent-governance-starter-kit'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    timeout-minutes: 15
+    outputs:
+      enabled: ${{ steps.pages.outputs.enabled }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Render demo dashboard
-        run: python -m govkit.dashboard --demo --out site/index.html
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - name: Render the demo dashboard (synthetic data)
+        run: |
+          python -m govkit.dashboard --demo --out _site/index.html
+          touch _site/.nojekyll
+      - name: Check Pages is turned on
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${GITHUB_REPOSITORY}/pages" >/dev/null 2>&1; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::GitHub Pages is not enabled for this repository yet; the demo was built but not deployed."
+          fi
+      - if: steps.pages.outputs.enabled == 'true'
+        uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: _site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4

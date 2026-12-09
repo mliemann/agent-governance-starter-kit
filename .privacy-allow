@@ -1,3 +1,6 @@
 # Literal strings the privacy scan treats as public, one per line.
 # Keep this short: everything here is published on purpose.
 marlonliemann.com
+# The public release copy and its demo page (published on purpose).
+mliemann/agent-governance-starter-kit
+mliemann.github.io/agent-governance-starter-kit

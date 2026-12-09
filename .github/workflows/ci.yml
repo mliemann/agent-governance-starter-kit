@@ -39,7 +39,7 @@ jobs:
             hosted: windows-latest
             self: '["self-hosted", "ci-windows"]'
           - os: linux
-            hosted: ubuntu-latest
+            hosted: ubuntu-24.04  # ubuntu-latest (26.04) has no Python 3.9 for setup-python
             self: '["self-hosted", "ci-linux"]'
           - os: macos
             hosted: macos-latest

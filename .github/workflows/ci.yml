@@ -47,15 +47,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # Test exactly the PR's head commit, not GitHub's temporary merge commit.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
-      - uses: actions/setup-python@v5
-        env:
-          # Self-hosted macOS: the installer otherwise writes to /Users/runner, which may not exist.
-          AGENT_TOOLSDIRECTORY: ${{ runner.tool_cache }}
+      # uv installs Python into the runner user's own folders, so it works on
+      # self-hosted machines (where actions/setup-python needs /Users/runner
+      # on macOS) and on GitHub-hosted runners alike.
+      - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python }}
+          activate-environment: true
+          enable-cache: false
       - name: Install test tools
-        run: python -m pip install --quiet pytest ruff
+        run: uv pip install pytest ruff
+      - name: Python version
+        run: python --version
       - name: Lint
         run: python -m ruff check .
       - name: Tests

@@ -160,3 +160,94 @@ def test_binary_files_are_skipped(tmp_path):
 
 def test_this_repository_scans_clean():
     assert call(privacy_scan.run, ["--repo", str(REPO_ROOT)])[0] == 0
+
+
+# ------------------------------------------------------- commit identities
+# Addresses are built at run time; "Zanzibar Widget" stands in for a real
+# display name that is also on the personal terms list.
+
+NOREPLY_DOMAIN = "users." + "noreply.github.com"
+OWN_NOREPLY = "424242+" + "zwidget" + "@" + NOREPLY_DOMAIN
+NEAR_MISS = "424243+" + "zwidget" + "@" + NOREPLY_DOMAIN
+WEB_FLOW = "noreply" + "@" + "github.com"
+DISPLAY_NAME = "Zanzibar Widget"
+
+
+def commit_as(repo, name, email, committer=None, committer_email=None, message="change"):
+    import os
+    import subprocess
+
+    env = dict(
+        os.environ,
+        GIT_AUTHOR_NAME=name,
+        GIT_AUTHOR_EMAIL=email,
+        GIT_COMMITTER_NAME=committer or name,
+        GIT_COMMITTER_EMAIL=committer_email or email,
+    )
+    (repo / "f.txt").write_text(message + "\n", encoding="utf-8")
+    subprocess.run(["git", "add", "f.txt"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", message], cwd=repo, check=True, env=env)
+
+
+def identity_repo(tmp_path, terms_file, monkeypatch):
+    terms_file.write_text("zanzibar\n", encoding="utf-8")
+    (terms_file.parent / "identities.txt").write_text(OWN_NOREPLY + "\n", encoding="utf-8")
+    monkeypatch.setenv(privacy_scan.TERMS_ENV, str(terms_file))
+    repo = make_repo(tmp_path / "repo")
+    (repo / ".privacy-identities").write_text(WEB_FLOW + "\n", encoding="utf-8")
+    return repo
+
+
+def history(repo):
+    return call(privacy_scan.run, ["--repo", str(repo), "--history", "--require-terms"])
+
+
+def test_allowed_noreply_with_display_name_passes(tmp_path, terms_file, monkeypatch):
+    repo = identity_repo(tmp_path, terms_file, monkeypatch)
+    commit_as(repo, DISPLAY_NAME, OWN_NOREPLY)
+    code, out = history(repo)
+    assert code == 0, out
+    assert "commit identities" in out
+
+
+def test_web_flow_committer_passes(tmp_path, terms_file, monkeypatch):
+    repo = identity_repo(tmp_path, terms_file, monkeypatch)
+    commit_as(repo, DISPLAY_NAME, OWN_NOREPLY, committer="GitHub", committer_email=WEB_FLOW)
+    assert history(repo)[0] == 0
+
+
+def test_same_name_with_other_email_fails(tmp_path, terms_file, monkeypatch):
+    repo = identity_repo(tmp_path, terms_file, monkeypatch)
+    commit_as(repo, DISPLAY_NAME, "z.widget" + "@" + "mail-host.io")
+    code, out = history(repo)
+    assert code == 1
+    assert ":author-email  [identity]" in out and ":author-name  [personal-term]" in out
+    assert "mail-host" not in out and "Zanzibar" not in out
+
+
+def test_near_miss_noreply_fails(tmp_path, terms_file, monkeypatch):
+    repo = identity_repo(tmp_path, terms_file, monkeypatch)
+    commit_as(repo, "Build Bot", NEAR_MISS)
+    code, out = history(repo)
+    assert code == 1 and ":author-email  [identity]" in out and ":committer-email  [identity]" in out
+
+
+def test_identities_from_env_and_file_var(tmp_path, terms_file, monkeypatch):
+    repo = identity_repo(tmp_path, terms_file, monkeypatch)
+    (terms_file.parent / "identities.txt").unlink()
+    commit_as(repo, "Build Bot", NEAR_MISS)
+    assert history(repo)[0] == 1
+    monkeypatch.setenv(privacy_scan.ALLOWED_EMAILS_ENV, "agent@example.com, " + NEAR_MISS.upper())
+    assert history(repo)[0] == 0
+    monkeypatch.setenv(privacy_scan.ALLOWED_EMAILS_ENV, "")
+    other = tmp_path / "ids.txt"
+    other.write_text(NEAR_MISS + "\n", encoding="utf-8")
+    monkeypatch.setenv(privacy_scan.IDENTITIES_ENV, str(other))
+    assert history(repo)[0] == 0
+
+
+def test_no_identities_flag_skips_check(tmp_path, terms_file, monkeypatch):
+    repo = identity_repo(tmp_path, terms_file, monkeypatch)
+    commit_as(repo, "Build Bot", NEAR_MISS)
+    argv = ["--repo", str(repo), "--history", "--require-terms", "--no-identities"]
+    assert call(privacy_scan.run, argv)[0] == 0

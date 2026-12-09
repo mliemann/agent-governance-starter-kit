@@ -43,3 +43,10 @@ The kit's own decisions, in the kit's own format. CI validates this file.
 - Why: Self-hosted runners cost nothing and respect the machines' lane locks, but must never run code from public fork pull requests.
 - Owner: repo-owner
 - Reversible: yes
+
+## D-007: Commit identities must match an exact allowlist
+- Date: 2026-12-09
+- Decision: The history scan fails any commit whose author or committer email is not on an exact allowlist; an allowed email vouches for its commit's name field.
+- Why: File contents were already scanned, but commit metadata was not, and a single commit with a personal address would publish it. Exact matching blocks near-miss addresses, and trusting the name only behind an allowed email lets GitHub web merges carry the owner's display name.
+- Owner: repo-owner
+- Reversible: yes

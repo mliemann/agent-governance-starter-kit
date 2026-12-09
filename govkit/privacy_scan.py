@@ -4,7 +4,9 @@ Scans the working tree, the staged index or the full git history for:
 
 * built-in pattern classes (emails, IP addresses, home-folder paths, private
   host names, API-key shapes, private keys, phone numbers), and
-* personal terms read from a file kept OUTSIDE the repository.
+* personal terms read from a file kept OUTSIDE the repository, and
+* with ``--history``: every commit's author and committer email, which must
+  be on an exact allowlist (see ``load_identities``).
 
 Findings are printed as ``location  [class]`` only. The matched value and
 the personal terms themselves are never printed, so the scan's own output is
@@ -30,6 +32,7 @@ ALLOW_FILE = ".privacy-allow"
 # Values that are public by design and safe in any repository.
 DEFAULT_ALLOW = (
     "users.noreply.github.com",
+    "noreply@github.com",  # GitHub's web-flow committer
     "noreply@anthropic.com",
     "example.com",
     "example.org",
@@ -233,6 +236,74 @@ def scan_history(scanner: Scanner, repo: Path) -> Iterator[Finding]:
                 line_no += 1
 
 
+# --------------------------------------------------------- commit identities
+
+IDENTITIES_FILE = ".privacy-identities"
+IDENTITIES_ENV = "GOVKIT_IDENTITIES_FILE"
+ALLOWED_EMAILS_ENV = "GOVKIT_ALLOWED_EMAILS"
+
+
+def _read_list(path: Path) -> list[str]:
+    items = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        item = raw.strip()
+        if item and not item.startswith("#"):
+            items.append(item.lower())
+    return items
+
+
+def load_identities(repo: Path, terms_path: Path | None) -> set[str]:
+    """Allowed commit emails, compared exactly (case-insensitive).
+
+    Sources, all merged:
+    * ``.privacy-identities`` in the repo (placeholders and public service
+      addresses such as GitHub's web-flow committer);
+    * the file named by ``$GOVKIT_IDENTITIES_FILE``, or ``identities.txt``
+      next to the personal terms file (your own no-reply address lives here,
+      outside the repo);
+    * ``$GOVKIT_ALLOWED_EMAILS``, comma-separated (handy for CI variables).
+    """
+    allowed: set[str] = set()
+    in_repo = repo / IDENTITIES_FILE
+    if in_repo.is_file():
+        allowed.update(_read_list(in_repo))
+    external = os.environ.get(IDENTITIES_ENV)
+    candidate = Path(external).expanduser() if external else None
+    if candidate is None and terms_path is not None:
+        candidate = terms_path.parent / "identities.txt"
+    if candidate is not None and candidate.is_file():
+        allowed.update(_read_list(candidate))
+    for item in os.environ.get(ALLOWED_EMAILS_ENV, "").split(","):
+        if item.strip():
+            allowed.add(item.strip().lower())
+    return allowed
+
+
+def scan_identities(scanner: Scanner, repo: Path, allowed: set[str]) -> Iterator[Finding]:
+    """Every commit's author and committer email must be on the allowlist.
+
+    An allowed email vouches for its commit's name field (for example your
+    display name on a merge made with GitHub's web buttons), so the name is
+    not checked against personal terms. Any other email is a finding, and
+    its name is checked against personal terms too.
+    """
+    try:
+        log = git(repo, "log", "--all", "--format=%H%x00%an%x00%ae%x00%cn%x00%ce")
+    except subprocess.CalledProcessError:
+        return
+    for line in log.splitlines():
+        parts = line.split("\0")
+        if len(parts) != 5:
+            continue
+        sha, a_name, a_email, c_name, c_email = parts
+        for role, name, email in (("author", a_name, a_email), ("committer", c_name, c_email)):
+            if email.strip().lower() in allowed:
+                continue
+            yield Finding(f"{sha[:9]}:{role}-email", "identity")
+            if "personal-term" in scanner.scan_line(name):
+                yield Finding(f"{sha[:9]}:{role}-name", "personal-term")
+
+
 # ------------------------------------------------------------------------ CLI
 
 
@@ -251,6 +322,11 @@ def run(argv: list[str] | None = None, out=None) -> int:
     parser.add_argument("--repo", default=".", help="repository to scan (default: .)")
     parser.add_argument("--terms-file", help=f"personal terms file (default: ${TERMS_ENV})")
     parser.add_argument("--require-terms", action="store_true", help="fail if no personal terms file is set")
+    parser.add_argument(
+        "--no-identities",
+        action="store_true",
+        help="with --history: skip the author/committer email allowlist check",
+    )
     args = parser.parse_args(argv)
 
     terms_path = resolve_terms_path(args.terms_file)
@@ -286,6 +362,9 @@ def run(argv: list[str] | None = None, out=None) -> int:
     elif args.history:
         findings = list(scan_history(scanner, root))
         scope = "history"
+        if not args.no_identities:
+            findings.extend(scan_identities(scanner, root, load_identities(root, terms_path)))
+            scope = "history and commit identities"
     elif args.files:
         findings = []
         for name in args.files:

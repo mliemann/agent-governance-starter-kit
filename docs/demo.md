@@ -33,7 +33,7 @@ $ git push origin agent-a/notes
 privacy scan FAILED: 2 finding(s) in tracked files (with personal terms).
   206f57e2c:notes.md:1  [api-key]
   206f57e2c:notes.md:2  [personal-term]
-privacy scan FAILED: 2 finding(s) in history (with personal terms).
+privacy scan FAILED: 2 finding(s) in history and commit identities (with personal terms).
 pre-push: push blocked. Fix the above and push again.
 error: failed to push some refs to '../forge.git'
 [exit 1]
@@ -45,7 +45,7 @@ error: failed to push some refs to '../forge.git'
 $ git push origin HEAD:main
 pre-push: BLOCKED main: direct pushes to a protected branch are blocked; open a PR and let the reviewer land it
 privacy scan clean: tracked files (with personal terms).
-privacy scan clean: history (with personal terms).
+privacy scan clean: history and commit identities (with personal terms).
 pre-push: push blocked. Fix the above and push again.
 error: failed to push some refs to '../forge.git'
 [exit 1]

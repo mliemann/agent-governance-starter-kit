@@ -41,7 +41,7 @@ jobs:
             self: '["self-hosted", "4070-linux"]'
           - os: macos
             hosted: macos-latest
-            self: '["self-hosted", "mini-macos"]'
+            self: '["self-hosted", "macOS", "ARM64", "mini-macos"]'
     runs-on: ${{ vars.CI_RUNNERS == 'hosted' && matrix.hosted || fromJSON(matrix.self) }}
     timeout-minutes: 20
     steps:

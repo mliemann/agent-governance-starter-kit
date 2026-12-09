@@ -1,0 +1,5 @@
+{
+  "max_cpu": 85,
+  "max_mem": 90,
+  "max_gpu": 90
+}

@@ -1,0 +1,23 @@
+[project]
+name = "agent-governance-starter-kit"
+version = "0.1.0"
+description = "Guardrails for AI coding agents working in git: privacy scan, push gate, lane locks, reviewer landing, decision log."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "ruff>=0.5"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["UP007", "UP045"]

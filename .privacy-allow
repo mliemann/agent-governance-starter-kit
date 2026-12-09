@@ -1,0 +1,3 @@
+# Literal strings the privacy scan treats as public, one per line.
+# Keep this short: everything here is published on purpose.
+marlonliemann.com

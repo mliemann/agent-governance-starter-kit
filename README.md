@@ -1,3 +1,186 @@
 # Agent Governance Starter Kit
 
-Guardrails for AI coding agents working in git. Work in progress.
+Guardrails for AI coding agents that work in git: a privacy scan, a push gate,
+lane locks, reviewer-only landing, a rules file for agent sessions and a
+validated decision log, plus a static dashboard that shows all of it on one
+page. Python standard library only. Runs on Windows, Linux and macOS, and CI
+tests it on all three.
+
+Built by [marlonliemann.com](https://marlonliemann.com).
+
+![Governance dashboard, demo mode](docs/img/dashboard-light.png)
+
+## Problem
+
+AI agents can now write, commit and push code faster than a person can read
+it. That speed is useful, and it also means an agent can, in one afternoon:
+
+- commit a token, a home-folder path or a colleague's name into history that
+  is hard to clean up once it reaches a remote;
+- push straight to `main`, or force-push over someone else's work;
+- start a heavy test suite or model run on a machine another agent is already
+  using, so both runs crawl or fail;
+- make a decision nobody can trace later.
+
+Most teams answer this with a rules document. Rules documents get skipped.
+This kit pairs every rule with a small tool that enforces it, so a session
+that forgets a rule is stopped by the tool, not by luck.
+
+## What it does
+
+| Rule | Tool | What it enforces |
+| --- | --- | --- |
+| Nothing personal or secret in git | `govkit/privacy_scan.py` | Scans tracked files, staged files or the whole history (including commit messages) for emails, IP addresses, home-folder paths, private host names, API-key shapes, private keys, phone numbers, and personal terms from a file kept **outside** the repo. Prints `file:line [class]` only, never the value or the term. |
+| Scan before every commit and push | `hooks/pre-commit`, `hooks/pre-push`, `govkit/install_hooks.py` | Thin `sh` hooks (run by Git for Windows too) that call Python. Pre-commit scans staged files; pre-push scans tracked files and history. |
+| Never push to `main`, never force-push | `govkit/pre_push.py` | Blocks updates or deletion of protected branches and any push that rewrites history. Only the reviewer landing script may update `main`. |
+| One heavy job per machine lane | `govkit/lane_lock.py` | Atomic lock files with owner, purpose, timestamp and TTL. A second owner is refused. Stale locks are flagged and only taken over with an explicit flag. `run` holds the lock only while a command runs. |
+| Don't start heavy work on a busy machine | `govkit/strain_check.py` | Compares CPU, memory and GPU load with thresholds. Missing tools (no `nvidia-smi`) degrade to `unknown` instead of crashing. |
+| Humans approve what lands | `govkit/land.py` | The reviewer lands a PR only if an approval record names that repo and PR (and, if pinned, that exact head commit), and only by fast-forward. |
+| Agents follow written rules | `templates/CLAUDE.md` | A rules file for agent sessions: branches only, PRs, privacy scan, lanes, decisions, honest reporting. |
+| Decisions are logged | `govkit/decision_log.py`, `templates/decision-log.md` | Validates entries: id, date, decision, why, owner, reversible. Catches missing fields, bad or future dates, duplicate ids. |
+| People can see the state at a glance | `govkit/dashboard.py` | Renders one static HTML page (no JavaScript, no dependencies) with lane locks, the latest scan, the landing queue and the decision log. `--demo` uses a seeded synthetic data set. |
+
+## How to run
+
+Requires Python 3.9+ and git. No packages to install.
+
+```sh
+# 1. Copy govkit/, hooks/ and templates/CLAUDE.md into your repository, then:
+python -m govkit.install_hooks
+
+# 2. Keep a personal-terms file OUTSIDE the repo (names, employer, places,
+#    usernames: one per line) and point the scan at it.
+export GOVKIT_TERMS_FILE="$HOME/.config/govkit/terms.txt"         # Linux / macOS
+$env:GOVKIT_TERMS_FILE = "$HOME\AppData\Local\govkit\terms.txt"   # Windows PowerShell
+
+# 3. Scan by hand any time.
+python -m govkit.privacy_scan --require-terms             # tracked files
+python -m govkit.privacy_scan --history --require-terms   # every commit and message
+
+# 4. Before heavy work: check load, then hold the lane while it runs.
+python -m govkit.strain_check
+python -m govkit.lane_lock run --lane lane-gpu --owner agent-a --purpose "eval" -- python -m pytest
+
+# 5. Validate the decision log.
+python -m govkit.decision_log docs/decisions.md
+
+# 6. Reviewer only: land an approved PR by fast-forward.
+python -m govkit.land --repo example-org/example-repo --pr 12 --approvals ~/.govkit/approvals.json
+
+# 7. See it all on one page.
+python -m govkit.dashboard --demo --out site/index.html    # synthetic demo
+python -m govkit.dashboard --out governance.html           # your own lanes, repo, decisions
+```
+
+Every tool is also available as `python -m govkit <scan|lock|strain|land|decisions|install-hooks|dashboard>`.
+Configuration is by environment variable, so nothing personal lives in the repo:
+
+| Variable | Used by | Meaning |
+| --- | --- | --- |
+| `GOVKIT_TERMS_FILE` | privacy scan, hooks | Personal terms file, outside the repo. Required by the hooks. |
+| `GOVKIT_LOCK_DIR` | lane locks | Lock folder (default `~/.govkit/locks`). Point every agent on a machine at the same one. |
+| `GOVKIT_PROTECTED_BRANCHES` | push gate | Comma list (default `main,master`). |
+| `GOVKIT_APPROVALS` | landing | Approval records JSON, written by the human approver. See `templates/approvals.example.json`. |
+
+Public values that the scan should accept (for example your own site's URL)
+go in `.privacy-allow`, one literal per line. Documentation addresses
+(`example.com`, `192.0.2.x`) and GitHub no-reply emails are allowed by default.
+
+## What it shows about the method
+
+This is the way I run AI agents on real work: let them move fast, and put the
+judgment calls where a person can see them.
+
+- **Privacy by default.** The safe path is the default path. The scan runs on
+  every commit and push without anyone remembering to run it, the personal
+  terms never enter the repo, and the scan's own output is safe to paste
+  anywhere because it never echoes what it found.
+- **Human-approved landing.** Agents propose; people decide. An agent can open
+  as many PRs as it likes, but only a recorded human approval moves `main`,
+  and only by fast-forward, so every change on `main` traces to one approval.
+- **Lane discipline.** Shared machines are a shared resource. Agents take a
+  lane, say why, and give it back. Stale locks are surfaced, not silently
+  broken, so a stuck run shows up in a report instead of disappearing.
+- **Logged decisions.** Decisions that change how the work runs are written
+  down in a fixed format and validated like code, including whether they can
+  be undone.
+- **Checks before hand-off.** Every tool here is covered by tests that run on
+  three operating systems, and the repository is scanned by its own scanner.
+
+## Demo
+
+### Dashboard
+
+`python -m govkit.dashboard --demo` renders the page below from synthetic data
+(fixed seed, fixed clock), in light and dark themes that follow the reader's
+system setting. Once the repository is public, the `pages` workflow publishes
+the demo to GitHub Pages as the live demo.
+
+| Light | Dark |
+| --- | --- |
+| ![Dashboard, light theme](docs/img/dashboard-light.png) | ![Dashboard, dark theme](docs/img/dashboard-dark.png) |
+
+### Terminal
+
+Recorded terminal output from a throwaway repository: [docs/demo.md](docs/demo.md).
+A short excerpt, an agent trying to push a fake token and a personal term:
+
+```console
+$ git push origin agent-a/notes
+  notes.md:1  [api-key]
+  notes.md:2  [personal-term]
+privacy scan FAILED: 2 finding(s) in tracked files (with personal terms).
+  206f57e2c:notes.md:1  [api-key]
+  206f57e2c:notes.md:2  [personal-term]
+privacy scan FAILED: 2 finding(s) in history (with personal terms).
+pre-push: push blocked. Fix the above and push again.
+error: failed to push some refs to '../forge.git'
+```
+
+```console
+$ python -m govkit.lane_lock take --lane lane-gpu --owner agent-b --purpose "test suite"
+lane_lock: refused, lane-gpu: held by agent-a since 2026-12-09T15:13:22Z (0s ago, ttl 3600s) - eval run
+```
+
+```console
+$ python -m govkit.decision_log ../decisions.md
+../decisions.md: line 33: missing field 'Why'
+../decisions.md: line 34: date '2026-13-01' is not YYYY-MM-DD
+../decisions.md: line 37: Reversible must start with 'yes' or 'no'
+```
+
+## Tests
+
+```sh
+python -m pip install pytest ruff
+python -m pytest          # unit and git-integration tests, each in a temp repo
+ruff check .              # lint
+python -m govkit.privacy_scan && python -m govkit.privacy_scan --history
+python -m govkit.decision_log docs/decisions.md
+```
+
+The tests build every planted secret at run time (string concatenation), so
+the test files themselves pass the scan. The dashboard tests check that the
+page is well-formed HTML, escapes untrusted text, is reproducible, and never
+contains a planted value.
+
+CI (`.github/workflows/ci.yml`) runs all of the above on Windows, Linux and
+macOS with Python 3.9 and 3.12. While the repository is private it runs on
+self-hosted runners that respect the machines' lane locks; setting the
+repository variable `CI_RUNNERS=hosted` moves it to GitHub-hosted runners.
+
+## Layout
+
+```text
+govkit/            the tools (stdlib only), including dashboard.py and demo_data.py
+hooks/             sh hooks plus optional PowerShell equivalents
+templates/         CLAUDE.md rules, decision-log format, approval and strain examples
+docs/decisions.md  this kit's own decision log
+docs/demo.md       recorded terminal demo
+docs/img/          dashboard screenshots
+tests/             pytest suite
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

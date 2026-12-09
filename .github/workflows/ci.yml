@@ -1,0 +1,76 @@
+name: ci
+
+# Runner choice
+# -------------
+# While the repository is private, jobs run on the owner's self-hosted runners
+# (one Windows, one Linux, one macOS machine). Each runner takes the machine's
+# lane lock and runs a strain check before a job starts.
+#
+# When the repository goes public, switch to GitHub-hosted runners: set the
+# repository variable CI_RUNNERS to "hosted" (Settings > Secrets and variables
+# > Actions > Variables). Self-hosted runners must not serve a public repo,
+# because a pull request from a fork could run code on them.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: ${{ matrix.os }} / py${{ matrix.python }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows, linux, macos]
+        python: ["3.9", "3.12"]
+        include:
+          - os: windows
+            hosted: windows-latest
+            self: '["self-hosted", "4070-windows"]'
+          - os: linux
+            hosted: ubuntu-latest
+            self: '["self-hosted", "4070-linux"]'
+          - os: macos
+            hosted: macos-latest
+            self: '["self-hosted", "macOS", "ARM64", "mini-macos"]'
+    runs-on: ${{ vars.CI_RUNNERS == 'hosted' && matrix.hosted || fromJSON(matrix.self) }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Test exactly the PR's head commit, not GitHub's temporary merge commit.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      # uv installs Python into the runner user's own folders, so it works on
+      # self-hosted machines (where actions/setup-python needs /Users/runner
+      # on macOS) and on GitHub-hosted runners alike.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+          activate-environment: true
+          enable-cache: false
+      - name: Install test tools
+        run: uv pip install pytest ruff
+      - name: Python version
+        run: python --version
+      - name: Lint
+        run: python -m ruff check .
+      - name: Tests
+        run: python -m pytest -p no:cacheprovider
+      - name: Privacy scan (tracked files and history, patterns only)
+        run: |
+          python -m govkit.privacy_scan
+          python -m govkit.privacy_scan --history
+      - name: Decision log
+        run: python -m govkit.decision_log docs/decisions.md
+      - name: Dashboard renders
+        run: python -m govkit.dashboard --demo --out site/index.html

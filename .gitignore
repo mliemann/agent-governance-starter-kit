@@ -13,3 +13,5 @@ approvals.json
 privacy-terms.txt
 *.terms.txt
 .env
+governance.html
+site/

@@ -166,6 +166,8 @@ def gated(tmp_path, terms_file, monkeypatch, target_dir):
     git(tmp_path, "clone", "-q", str(forge), str(work))
     shutil.copytree(REPO_ROOT / "govkit", work / "govkit", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(REPO_ROOT / "hooks", work / "hooks")
+    # The hook runs Python inside this clone; its bytecode must not make the tree "dirty".
+    (work / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
     commit_file(work, "README.md", "# example\n", "first")
     git(work, "add", "-A")
     git(work, "commit", "-q", "-m", "add kit")

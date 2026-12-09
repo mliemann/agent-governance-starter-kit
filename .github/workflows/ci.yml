@@ -49,6 +49,9 @@ jobs:
         with:
           fetch-depth: 0
       - uses: actions/setup-python@v5
+        env:
+          # Self-hosted macOS: the installer otherwise writes to /Users/runner, which may not exist.
+          AGENT_TOOLSDIRECTORY: ${{ runner.tool_cache }}
         with:
           python-version: ${{ matrix.python }}
       - name: Install test tools

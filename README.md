@@ -1,12 +1,26 @@
 # Agent Governance Starter Kit
 
-Guardrails for AI coding agents that work in git: a privacy scan, a push gate,
-lane locks, reviewer-only landing, a rules file for agent sessions and a
-validated decision log, plus a static dashboard that shows all of it on one
-page. Python standard library only. Runs on Windows, Linux and macOS, and CI
-tests it on all three.
+Who approved this AI change? This kit is a set of guardrails for AI coding
+agents, where every rule comes with a small tool that enforces it.
 
-Built by [marlonliemann.com](https://marlonliemann.com).
+**What you're looking at.** Small tools that sit around AI agents writing code:
+a "machine in use" sign, a privacy check before every commit and push, a gate
+where a change goes in only after a person approves it, and a decision record.
+One status page shows all of it.
+
+**Why it matters.** Agents can write and push code faster than a person can
+read it. One slip can put a password into shared code, overwrite a colleague's
+work, or leave nobody able to say who approved a change.
+
+**What it solves.** Written rules get skipped. Here a tool stops the agent that
+forgets a rule. In the demo, the privacy check blocks a push that held 4
+sensitive items, and only 1 of 4 proposed changes is ready to go in: the one a
+person approved that also passed every check.
+
+The demo uses made-up (synthetic) data. It shows the method, not real company
+or customer figures. Python standard library only; runs on Windows, Linux and
+macOS, and CI tests it on all three. Built by
+[marlonliemann.com](https://marlonliemann.com).
 
 **Live demo:** <https://mliemann.github.io/agent-governance-starter-kit/>. It's
 a read-only dashboard on synthetic data.
@@ -31,6 +45,9 @@ that forgets a rule is stopped by the tool, not by luck.
 
 ## What it does
 
+In plain words: each written rule on the left is backed by a tool on the right
+that stops an agent which breaks it.
+
 | Rule | Tool | What it enforces |
 | --- | --- | --- |
 | Nothing personal or secret in git | `govkit/privacy_scan.py` | Scans tracked files, staged files or the whole history (including commit messages) for emails, IP addresses, home-folder paths, private host names, API-key shapes, private keys, phone numbers, and personal terms from a file kept **outside** the repo. Prints `file:line [class]` only, never the value or the term. |
@@ -44,6 +61,9 @@ that forgets a rule is stopped by the tool, not by luck.
 | People can see the state at a glance | `govkit/dashboard.py` | Renders one static HTML page (no JavaScript, no dependencies) with lane locks, the latest scan, the landing queue and the decision log. `--demo` uses a seeded synthetic data set. |
 
 ## How to run
+
+Plain version: copy the tools into a code project, point the privacy check at a
+private list of names, then run each check by hand or let git run them for you.
 
 Requires Python 3.9+ and git. No packages to install.
 
@@ -90,6 +110,9 @@ go in `.privacy-allow`, one literal per line. Documentation addresses
 (`example.com`, `192.0.2.x`) and GitHub no-reply emails are allowed by default.
 
 ### Commit identities
+
+Plain version: the check also makes sure every saved change was made under an
+approved email address, so a personal address cannot slip into the record.
 
 `--history` also checks who made each commit. Every author and committer email
 must match an allowlist exactly, so a commit made with a personal address, or
@@ -157,6 +180,8 @@ The `Pages demo` workflow publishes this page from the public release copy
 
 ### Terminal
 
+Plain version: what the tools print when they stop an agent.
+
 Recorded terminal output from a throwaway repository: [docs/demo.md](docs/demo.md).
 A short excerpt, an agent trying to push a fake token and a personal term:
 
@@ -185,6 +210,8 @@ $ python -m govkit.decision_log ../decisions.md
 ```
 
 ## Tests
+
+Plain version: the commands that check the kit itself still works.
 
 ```sh
 python -m pip install pytest ruff

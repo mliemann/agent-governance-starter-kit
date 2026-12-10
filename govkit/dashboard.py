@@ -79,6 +79,17 @@ font-size:.75rem;font-weight:600;padding:.15rem .55rem;border:1px solid currentC
 background:var(--surface);color:var(--text-secondary);font-size:.95rem}
 .note{color:var(--text-secondary);font-size:.92rem;margin:.75rem 0 0}
 footer{color:var(--text-secondary);font-size:.95rem;padding-bottom:2.5rem}
+.term{font-family:var(--font-body);font-size:.8rem;font-weight:400;letter-spacing:0;
+text-transform:none;color:var(--text-secondary)}
+th .term{display:block;margin-top:.15rem}
+.explain{display:grid;gap:1.25rem 2rem;margin:1.5rem 0 0;
+grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}
+.explain h2{font-size:1.15rem;margin:0 0 .3rem}
+.explain p{margin:0}
+.intro{max-width:46rem;margin:0 0 1rem}
+.glossary{max-width:46rem;margin:0}
+.glossary dt{font-weight:600;margin-top:.6rem}
+.glossary dd{margin:0;color:var(--text-secondary)}
 @media print{.frame{background:none}}
 """
 
@@ -87,9 +98,30 @@ def esc(value: object) -> str:
     return html.escape(str(value), quote=True)
 
 
-def pill(text: str, tone: str) -> str:
-    return f'<span class="pill {tone}">{esc(text)}</span>'
+def pill(text: str, tone: str, title: str = "") -> str:
+    tip = f' title="{esc(title)}"' if title else ""
+    return f'<span class="pill {tone}"{tip}>{esc(text)}</span>'
 
+
+def th(label: str, term: str = "", title: str = "") -> str:
+    """A plain column header, with the technical term in small text under it."""
+    tip = f' title="{esc(title)}"' if title else ""
+    small = f'<span class="term">{esc(term)}</span>' if term else ""
+    return f"<th{tip}>{esc(label)}{small}</th>"
+
+
+# Plain words for each kind of privacy finding (the scanner's class names stay visible).
+KIND_PLAIN = {
+    "api-key": "an access key or token, like a password for a service",
+    "private-key": "a private encryption key",
+    "email": "an email address",
+    "ip-address": "a network address of a machine",
+    "home-path": "a folder path that includes a person's user name",
+    "private-hostname": "the name of a private machine or server",
+    "phone": "a phone number",
+    "personal-term": "a name or word from the personal list kept outside the repo",
+    "identity": "a commit made with an email address that is not on the allowed list",
+}
 
 def _ago(seconds: float) -> str:
     seconds = int(seconds)
@@ -109,25 +141,43 @@ def lanes_section(locks: list[tuple[str, lane_lock.Lock | None]], now: float) ->
     for lane, lock in locks:
         if lock is None:
             rows.append(
-                f"<tr><td><code>{esc(lane)}</code></td><td>{pill('free', 'ok')}</td>"
+                f"<tr><td><code>{esc(lane)}</code></td>"
+                f"<td>{pill('free', 'ok', 'No sign up: the machine is free to use.')}</td>"
                 '<td class="muted">-</td><td class="muted">-</td><td class="muted">-</td></tr>'
             )
             continue
         stale = lock.is_stale(now)
         held += 0 if stale else 1
-        state = pill("stale", "bad") if stale else pill("held", "warn")
+        state = (
+            pill("stale", "bad", "Past its expiry time, often from a crashed run. Not removed automatically.")
+            if stale
+            else pill("held", "warn", "In use. Other agents are turned away until it is released.")
+        )
         rows.append(
             f"<tr><td><code>{esc(lane)}</code></td><td>{state}</td><td>{esc(lock.owner)}</td>"
             f"<td>{esc(lock.purpose)}</td><td>{esc(_ago(now - lock.acquired_at))} "
-            f'<span class="muted">(ttl {lock.ttl_seconds // 60} min)</span></td></tr>'
+            f'<span class="muted" title="time to live (TTL): how long the sign is valid">'
+            f"(expires after {lock.ttl_seconds // 60} min)</span></td></tr>"
         )
     if not rows:
         rows.append('<tr><td colspan="5" class="muted">No lanes locked.</td></tr>')
     body = (
-        '<div class="frame"><table><thead><tr><th>Lane</th><th>State</th><th>Owner</th>'
-        "<th>Purpose</th><th>Taken</th></tr></thead><tbody>" + "".join(rows) + "</tbody></table></div>"
-        '<p class="note">A stale lock is shown, never silently broken. Taking it over needs '
-        "<code>--take-over-stale</code>, which lands in the agent's report.</p>"
+        '<p class="intro">Before heavy work, an agent puts up a "machine in use" sign: who holds '
+        "it, why, and when it expires. A second agent is turned away until the sign comes down. "
+        "A separate strain check also refuses to start heavy work when the machine is already "
+        "busy (by default: processor over 85%, memory over 90% or graphics card over 90%).</p>"
+        '<div class="frame"><table><thead><tr>'
+        + th("Machine", "lane")
+        + th("Status")
+        + th("Held by", "owner")
+        + th("Why", "purpose")
+        + th("Since", "taken")
+        + "</tr></thead><tbody>"
+        + "".join(rows)
+        + "</tbody></table></div>"
+        '<p class="note">A sign past its expiry time is marked stale. It is shown, never quietly '
+        "removed: taking it over needs an explicit <code>--take-over-stale</code> flag, which "
+        "goes into the agent's report.</p>"
     )
     return body, held
 
@@ -135,7 +185,8 @@ def lanes_section(locks: list[tuple[str, lane_lock.Lock | None]], now: float) ->
 def scan_section(findings: list[privacy_scan.Finding], scope: str) -> str:
     if findings:
         rows = "".join(
-            f"<tr><td><code>{esc(f.location)}</code></td><td>{pill(f.kind, 'bad')}</td></tr>"
+            f"<tr><td><code>{esc(f.location)}</code></td><td>{pill(f.kind, 'bad')} "
+            f'<span class="muted">{esc(KIND_PLAIN.get(f.kind, ""))}</span></td></tr>'
             for f in findings
         )
         status = pill(f"{len(findings)} finding(s): push blocked", "bad")
@@ -143,12 +194,19 @@ def scan_section(findings: list[privacy_scan.Finding], scope: str) -> str:
         rows = '<tr><td colspan="2" class="muted">No findings.</td></tr>'
         status = pill("clean", "ok")
     return (
-        f'<p>{status} <span class="muted">Scope: {esc(scope)}</span></p>'
-        '<div class="frame"><table><thead><tr><th>Location</th><th>Class</th></tr></thead><tbody>'
+        '<p class="intro">Before every commit and push, a privacy check looks for secrets and '
+        "personal details: access keys, email addresses, machine addresses, personal folder "
+        "paths, and names from a private list kept outside the code. If it finds one, the push "
+        "is stopped.</p>"
+        f'<p>{status} <span class="muted">What was checked: {esc(scope)}</span></p>'
+        '<div class="frame"><table><thead><tr>'
+        + th("Where it was found", "file:line")
+        + th("What kind", "class")
+        + "</tr></thead><tbody>"
         + rows
         + "</tbody></table></div>"
-        '<p class="note">Locations and classes only. The scanner never prints a matched value '
-        "or a personal term, so this page is safe to share.</p>"
+        '<p class="note">The page shows where something was found and what kind it is, never '
+        "the value itself. The check never prints what it found, so this page is safe to share.</p>"
     )
 
 
@@ -159,16 +217,34 @@ def landing_section(prs: list[dict], approvals: list[dict]) -> tuple[str, int]:
     for pr in prs:
         record = approved.get((pr["repo"], pr["pr"]))
         approval = (
-            pill("approved", "ok") + f' <span class="muted">by {esc(record["approved_by"])}</span>'
+            pill("approved", "ok", "A person recorded an approval for this exact change.")
+            + f' <span class="muted">by {esc(record["approved_by"])}</span>'
             if record
-            else pill("awaiting approval", "warn")
+            else pill("awaiting approval", "warn", "No person has approved this change yet.")
         )
-        ff = pill("fast-forward", "ok") if pr.get("fast_forward") else pill("needs rebase", "bad")
-        scan = pill("clean", "ok") if pr.get("scan_clean") else pill("findings", "bad")
+        ff = (
+            pill("fast-forward", "ok", "Goes in exactly as reviewed. Nothing is rewritten or merged on top.")
+            if pr.get("fast_forward")
+            else pill(
+                "needs rebase",
+                "bad",
+                "The main line moved since this change was made. The agent must redo it on top "
+                "of the latest version (rebase) and get it checked again.",
+            )
+        )
+        scan = (
+            pill("clean", "ok", "The privacy check found nothing.")
+            if pr.get("scan_clean")
+            else pill("findings", "bad", "The privacy check found something sensitive.")
+        )
         ready = record and pr.get("fast_forward") and pr.get("scan_clean")
         if not record:
             waiting += 1
-        verdict = pill("ready to land", "ok") if ready else pill("blocked", "bad")
+        verdict = (
+            pill("ready to land", "ok", "Approved, goes in as reviewed, privacy check clean.")
+            if ready
+            else pill("blocked", "bad", "At least one of the three checks is not met.")
+        )
         rows.append(
             f"<tr><td>{esc(pr['repo'])} <strong>#{esc(pr['pr'])}</strong><br>"
             f'<code class="muted">{esc(pr["head"])}</code></td>'
@@ -177,12 +253,21 @@ def landing_section(prs: list[dict], approvals: list[dict]) -> tuple[str, int]:
     if not rows:
         rows.append('<tr><td colspan="5" class="muted">No open PRs listed.</td></tr>')
     body = (
-        '<div class="frame"><table><thead><tr><th>Pull request</th><th>Approval</th>'
-        "<th>History</th><th>Privacy scan</th><th>Reviewer</th></tr></thead><tbody>"
+        '<p class="intro">Agents propose changes as pull requests. A change goes into the main '
+        "code only when a person has approved it and the checks are clean. It must also be a "
+        '"fast-forward": it goes in exactly as reviewed, with nothing rewritten or merged on top.</p>'
+        '<div class="frame"><table><thead><tr>'
+        + th("Proposed change", "pull request")
+        + th("Person's approval", "approval")
+        + th("Goes in as reviewed?", "history: fast-forward only")
+        + th("Privacy check", "privacy scan")
+        + th("Result", "reviewer verdict")
+        + "</tr></thead><tbody>"
         + "".join(rows)
         + "</tbody></table></div>"
-        '<p class="note">The reviewer lands a PR only with a recorded human approval naming '
-        "that repo and PR, only by fast-forward, and only past a clean scan.</p>"
+        '<p class="note">Only the reviewer lands a change, and only when all three hold: a '
+        "recorded approval from a person naming that repository and pull request, a "
+        "fast-forward, and a clean privacy check.</p>"
     )
     return body, waiting
 
@@ -206,7 +291,11 @@ def decisions_section(text: str) -> tuple[str, int]:
         ident = f"D-{entry.number:03d}" if entry.number is not None else "?"
         get = entry.fields.get
         issues = by_line.get(entry.line, [])
-        status = pill("valid", "ok") if not issues else pill(f"{len(issues)} issue(s)", "bad")
+        status = (
+            pill("valid", "ok", "Every required field is there and in order.")
+            if not issues
+            else pill(f"{len(issues)} issue(s)", "bad", "Something is missing or out of order.")
+        )
         detail = "".join(f'<br><span class="bad">{esc(i)}</span>' for i in issues)
         reversible = get("Reversible", (0, ""))[1]
         rows.append(
@@ -219,8 +308,17 @@ def decisions_section(text: str) -> tuple[str, int]:
     if not rows:
         rows.append('<tr><td colspan="6" class="muted">No decision log entries.</td></tr>')
     body = (
-        '<div class="frame"><table><thead><tr><th>Id</th><th>Date</th><th>Decision</th>'
-        "<th>Owner</th><th>Reversible</th><th>Check</th></tr></thead><tbody>"
+        '<p class="intro">A written record of decisions that change how the work runs: what was '
+        "decided, why, who owns it, when, and whether it can be undone. New entries go at the "
+        "end, and a check flags any entry with a missing field or an id or date out of order.</p>"
+        '<div class="frame"><table><thead><tr>'
+        + th("Id")
+        + th("Date")
+        + th("Decision")
+        + th("Decided by", "owner")
+        + th("Can it be undone?", "reversible")
+        + th("Complete?", "check")
+        + "</tr></thead><tbody>"
         + "".join(rows)
         + "</tbody></table></div>"
     )
@@ -241,8 +339,14 @@ def render(
     mode: str,
     scenario: str = "",
     intro: tuple[str, str] | None = None,
+    explainer: tuple[tuple[str, str], ...] = (),
+    data_note: str = "",
 ) -> str:
-    """Render the page. ``intro`` is (kicker, lead) for the demo's two-line header."""
+    """Render the page.
+
+    ``intro`` is (kicker, lead) for the demo's two-line header; ``explainer`` is the
+    demo's plain-English (heading, text) parts; ``data_note`` says where the data comes from.
+    """
     lanes_html, held = lanes_section(locks, now)
     kicker, lead = intro or (
         "Agent governance starter kit",
@@ -254,20 +358,44 @@ def render(
     decisions_html, decision_count = decisions_section(decisions_text)
     stamp = dt.datetime.fromtimestamp(now, dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     tiles = [
-        (held, "lanes held"),
-        (len(findings), "scan findings"),
-        (waiting, "PRs awaiting approval"),
-        (decision_count, "decisions logged"),
+        (held, "machines in use", "lanes held"),
+        (len(findings), "privacy findings", "scan findings"),
+        (waiting, "changes awaiting a person", "PRs awaiting approval"),
+        (decision_count, "decisions on record", "decisions logged"),
     ]
     tiles_html = "".join(
-        f'<li class="tile"><div class="value">{esc(v)}</div><div class="label">{esc(label)}</div></li>'
-        for v, label in tiles
+        f'<li class="tile"><div class="value">{esc(v)}</div><div class="label">{esc(label)}</div>'
+        f'<div class="term">{esc(term)}</div></li>'
+        for v, label, term in tiles
+    )
+    glossary = (
+        '<section aria-labelledby="numbers"><h2 id="numbers">What the numbers mean</h2>'
+        '<dl class="glossary">'
+        "<dt>Machines in use</dt><dd>Machines (lanes) with a live \"in use\" sign. A sign past "
+        "its expiry time is shown as stale and not counted.</dd>"
+        "<dt>Privacy findings</dt><dd>Places where the privacy check found something sensitive. "
+        "Any finding stops the push until it is fixed.</dd>"
+        "<dt>Changes awaiting a person</dt><dd>Proposed changes (pull requests) with no recorded "
+        "approval from a person yet.</dd>"
+        "<dt>Decisions on record</dt><dd>Entries in the decision log, each checked for missing "
+        "fields and order.</dd></dl></section>"
+    )
+    explain_html = (
+        '<div class="explain">'
+        + "".join(
+            f'<div><h2 id="explain-{i}">{esc(head)}</h2><p>{esc(text)}</p></div>'
+            for i, (head, text) in enumerate(explainer, 1)
+        )
+        + "</div>"
+        if explainer
+        else ""
     )
 
-    def section(num: int, title: str, kicker: str, body: str) -> str:
+    def section(num: int, title: str, term: str, kicker: str, body: str) -> str:
         return (
             f'<section aria-labelledby="s{num}"><p class="kicker">{esc(kicker)}</p>'
-            f'<h2 id="s{num}"><span class="numeral">{num:02d}</span>{esc(title)}</h2>{body}</section>'
+            f'<h2 id="s{num}"><span class="numeral">{num:02d}</span>{esc(title)}'
+            f'<span class="term">{esc(term)}</span></h2>{body}</section>'
         )
 
     return (
@@ -275,20 +403,23 @@ def render(
         '<html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         "<title>Agent governance dashboard</title>"
-        '<meta name="description" content="Lane locks, privacy scan, landing queue and '
-        'decision log for AI coding agents.">'
+        '<meta name="description" content="Who approved this AI change? Guardrails for AI coding '
+        'agents, where every rule comes with a tool that enforces it.">'
         f"<style>{CSS}</style></head><body>"
         f'<header aria-labelledby="intro-title"><p class="kicker">{esc(kicker)}</p>'
         '<h1 id="intro-title">Governance dashboard</h1>'
         f'<p class="lede">{esc(lead)}</p>'
         f'<p class="note">{esc(mode)} &middot; generated {esc(stamp)}</p>'
+        + (f'<p class="note">{esc(data_note)}</p>' if data_note else "")
+        + explain_html
         + (f'<p class="scenario">{esc(scenario)}</p>' if scenario else "")
         + '<hr class="rule"></header><main>'
         f'<ul class="tiles">{tiles_html}</ul>'
-        + section(1, "Lane locks", "Lane discipline", lanes_html)
-        + section(2, "Privacy scan", "Privacy by default", scan_html)
-        + section(3, "Landing queue", "Human-approved landing", landing_html)
-        + section(4, "Decision log", "Logged decisions", decisions_html)
+        + glossary
+        + section(1, "Who is using each machine", "Lane locks", "Lane discipline", lanes_html)
+        + section(2, "Privacy check", "Privacy scan", "Privacy by default", scan_html)
+        + section(3, "Changes waiting to go in", "Landing queue", "Human-approved landing", landing_html)
+        + section(4, "Decision record", "Decision log", "Logged decisions", decisions_html)
         + '</main><footer><hr class="rule">'
         "<p>Built with agent-governance-starter-kit &middot; "
         f'<a href="{SITE_URL}">marlonliemann.com</a></p></footer></body></html>\n'
@@ -310,6 +441,8 @@ def render_demo() -> str:
         "Demo on synthetic data (fixed seed), read-only",
         data["scenario"],
         intro=(demo_data.INTRO_KICKER, demo_data.INTRO_LEAD),
+        explainer=demo_data.EXPLAINER,
+        data_note=demo_data.SYNTHETIC_NOTE,
     )
 
 

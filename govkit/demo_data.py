@@ -24,10 +24,34 @@ TTL = 2 * 60 * 60
 # The demo's two-line intro header (owner's wording), styled like the other portfolio demos.
 INTRO_KICKER = "Governed AI agents, synthetic data"
 INTRO_LEAD = (
-    "How AI coding agents work under rules: lane locks, a privacy scan that blocks a push, "
-    "and a landing queue that needs a recorded human approval. Every red item is a control working. "
+    "How AI coding agents work under rules: a sign that says who is using each machine, "
+    "a privacy check that can stop a push, and a queue where no change goes in until a person "
+    "has approved it. Every red item is a rule doing its job. "
     f"Every agent, repository and value here is synthetic (seed {SEED}, fixed clock)."
 )
+
+# The three plain-English parts shown under the demo header.
+EXPLAINER = (
+    (
+        "What you're looking at",
+        "A one-page status board for four AI coding agents on a made-up two-person team. "
+        "It shows who is using each machine, what the privacy check caught, which changes "
+        "are waiting for a person, and what the team decided.",
+    ),
+    (
+        "Why it matters",
+        "AI agents can write and push code faster than a person can read it. One slip can "
+        "put a password into shared code, overwrite a colleague's work, or leave nobody able "
+        "to say who approved a change.",
+    ),
+    (
+        "What it solves",
+        'It answers "Who approved this AI change?" Every rule comes with a small tool that '
+        "enforces it, so an agent that forgets a rule is stopped by the tool, not by luck.",
+    ),
+)
+
+SYNTHETIC_NOTE = "Made-up (synthetic) data. Shows the method, not real company or customer figures."
 
 SCENARIO = (
     "Demo scenario: a two-person team runs four AI coding agents on example-service and "

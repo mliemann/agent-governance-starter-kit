@@ -170,8 +170,9 @@ def test_cli_live_mode_outside_git_reports_cleanly(tmp_path, monkeypatch):
 def test_demo_intro_header_is_verbatim_and_states_synthetic_data():
     page = dashboard.render_demo()
     lead = (
-        "How AI coding agents work under rules: lane locks, a privacy scan that blocks a push, "
-        "and a landing queue that needs a recorded human approval. Every red item is a control working."
+        "How AI coding agents work under rules: a sign that says who is using each machine, "
+        "a privacy check that can stop a push, and a queue where no change goes in until a person "
+        "has approved it. Every red item is a rule doing its job."
     )
     assert lead in page
     assert "Governed AI agents, synthetic data" in page
@@ -183,3 +184,23 @@ def test_demo_intro_header_is_verbatim_and_states_synthetic_data():
 def test_live_render_does_not_claim_synthetic_data():
     page = dashboard.render([], [], "tracked files", [], [], "", 0.0, "Live mode")
     assert "synthetic" not in page.split("</header>")[0]
+
+
+def test_demo_explains_itself_in_plain_english():
+    page = dashboard.render_demo()
+    text = " ".join(check(page).text)
+    head = page.split("</header>")[0]
+    for heading in ("What you&#x27;re looking at", "Why it matters", "What it solves"):
+        assert f">{heading}</h2>" in head
+    assert "Shows the method, not real company or customer figures." in head
+    assert "What the numbers mean" in text
+    for label in ("Machines in use", "Privacy findings", "Changes awaiting a person", "Decisions on record"):
+        assert f"<dt>{label}</dt>" in page
+    # Plain labels keep the technical term next to them.
+    assert "fast-forward" in text and "pull request" in text
+
+
+def test_live_render_has_no_demo_explainer():
+    page = dashboard.render([], [], "tracked files", [], [], "", 0.0, "Live mode")
+    assert "What you&#x27;re looking at" not in page
+    assert "What the numbers mean" in page
